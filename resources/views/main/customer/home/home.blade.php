@@ -73,7 +73,7 @@
                             @endforeach
                         @endif
                     </div>
-                    <form action="#" method="POST" id="cinema-form">
+                    <form action="{{route('customer#homeFilter')}}" method="POST" id="cinema-form">
                         @csrf
                         <div class="row">
                             <div class="col-lg-4 col-md-4 col-sm-6">
@@ -226,9 +226,9 @@
                 </div>
             </div>
             <hr>
-            @if (count($movies['comming']) != 0)
+            @if (count($movies['coming']) != 0)
                 <div class="row movie-list">
-                    @foreach ($movies['comming'] as $item)
+                    @foreach ($movies['coming'] as $item)
                         <div class="col-lg-3 col-md-4 col-sm-6 mb-4">
                             <div>
                                 <a href="{{route('customer#movieView',$item->id)}}">

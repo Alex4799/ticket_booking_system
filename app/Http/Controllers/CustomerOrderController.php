@@ -59,33 +59,6 @@ class CustomerOrderController extends Controller
         return view('main.customer.order.paymentInfo',compact('moviePlan','seat','totalPrice','payment','website'));
     }
 
-    public function vreify(Request $request){
-        // $company=Cache::rememberForever('website', function () {
-        //     return WebsiteInfo::where('id',1)->first();
-        // });
-        $company=WebsiteInfo::where('id',1)->first();
-        if ($request->status=='pending') {
-            $body="Hello $request->username. Your email has a order of seat in $company->name Website.
-             Please verify your info.";
-        }else{
-            $body="Hello $request->username. Your email has cancel order of seat in $company->name Website.
-             Please verify your info.";
-        }
-        $mailData=[
-            'title'=>"Verify User Info.",
-            'body'=>$body,
-            'info'=>`Username - $request->username
-             Phone - $request->phone`,
-            'otp'=>$request->otp,
-        ];
-        Mail::to($request->email)->send(new VerifyMail($mailData));
-        // Mail::to($request->email)->queue((new VerifyMail($mailData))->onQueue('emails'));
-        $data=[
-            'status'=>'successful',
-        ];
-        return response()->json($data, 200);
-    }
-
     public function order(Request $request){
         $request->validate([
             'g-recaptcha-response' => 'required|captcha',
@@ -140,7 +113,7 @@ class CustomerOrderController extends Controller
             }
             $data=$this->orderFormat($request);
             if ($request->hasFile('slip')) {
-                $imageName=$request->file('slip')->getClientOriginalName();
+                $imageName=uniqid().$request->file('slip')->getClientOriginalName();
                 $request->file('slip')->storeAs('slip',$imageName);
                 $data['payment_slip']=$imageName;
             }
@@ -388,6 +361,282 @@ class CustomerOrderController extends Controller
             return redirect()->route('customer#home')
                      ->with(['warning' => 'An error occurred. Please try again.']);
         }
+    }
+
+    // api
+    public function getPaymentInfo_api(Request $request){
+        $message=[
+            'status'=>'failed',
+        ];
+        $seat=json_decode($request->seats);
+        if (count($seat)==0) {
+            $message=[
+                'status'=>'failed',
+                'message'=>'Please select seat first.',
+                'code'=>101 //no select seat
+            ];
+            return response()->json($message, 200);
+        }
+        $seatId=[];
+        $totalPrice=0;
+        foreach ($seat as $item) {
+            array_push($seatId,$item->seat_id);
+            $totalPrice+=$item->seat_price;
+        }
+        $haveSeat=MovieSeat::whereIn('id',$seatId)->where('status',2)->exists();
+        if ($haveSeat) {
+            $this->changeStatus($seatId,0,$request->moviePlanId);
+            $message=[
+                'status'=>'failed',
+                'message'=>'You select a sold seat of other get',
+                'clear_seat'=>true,
+                'code'=>102 //selected sold seat
+            ];
+            return response()->json($message, 200);
+        }
+        $moviePlan=Cache::remember("movie_plan_{$request->moviePlanId}",now()->addDay(), function () use($request) {
+            return MoviePlan::select('movie_plans.*','movies.name as movie_name','movies.run_time','movies.cover','movies.poster','movies.main_genre',
+                            'halls.name as hall_name','halls.seat_column','cinemas.name as cinema_name','cinemas.id as cinema_id')
+                            ->where('movie_plans.id',$request->moviePlanId)
+                            ->leftJoin('movies','movie_plans.movie_id','movies.id')
+                            ->leftJoin('halls','movie_plans.hall_id','halls.id')
+                            ->leftJoin('cinemas','halls.cinema_id','cinemas.id')
+                            ->first();
+        });
+        $payment=Cache::remember("payment_cinema_{$moviePlan->cinema_id}",now()->addDay(),function () use($moviePlan) {
+            return Payment::where('payments.active',1)
+                            ->where('payments.cinema_id',$moviePlan->cinema_id)
+                            ->orWhere('id',2)
+                            ->get();
+        });
+        $data=[
+            'movie_plan'=>$moviePlan,
+            'payment'=>$payment,
+            'totalPrice'=>$totalPrice,
+            'status'=>'success',
+        ];
+        return response()->json($data, 200);
+    }
+
+    public function vreify(Request $request){
+        $company=Cache::rememberForever('website', function () {
+            return WebsiteInfo::where('id',1)->first();
+        });
+        // $company=WebsiteInfo::where('id',1)->first();
+        if ($request->status=='pending') {
+            $body="Hello $request->username. Your email has a order of seat in $company->name Website.
+             Please verify your info.";
+        }else{
+            $body="Hello $request->username. Your email has cancel order of seat in $company->name Website.
+             Please verify your info.";
+        }
+        $mailData=[
+            'title'=>"Verify User Info.",
+            'body'=>$body,
+            'info'=>"Username - $request->username Phone - $request->phone",
+            'otp'=>$request->otp,
+        ];
+        Mail::to($request->email)->send(new VerifyMail($mailData));
+        // Mail::to($request->email)->queue((new VerifyMail($mailData))->onQueue('emails'));
+        $data=[
+            'status'=>'successful',
+        ];
+        return response()->json($data, 200);
+    }
+
+    public function order_api(Request $request){
+        // $request->validate([
+        //     'g-recaptcha-response' => 'required|captcha',
+        // ], [
+        //     'g-recaptcha-response.required' => 'Please fill the recaptcha.'
+        // ]);
+        DB::beginTransaction();
+        try {
+            $seat=json_decode($request->seats);
+            $seatId = array_column($seat, 'seat_id');
+            $movieSeat=MovieSeat::whereIn('id',$seatId)->lockForUpdate()->get();
+            $haveSeat=$movieSeat->contains('status',2);
+            $samePlan=$movieSeat->contains('movie_plan_id','!=',$request->movie_plan_id);
+            if ($haveSeat || count($seatId)==0 || $samePlan) {
+                DB::rollback();
+                $this->changeStatus($seatId,0,$request->movie_plan_id);
+                $message=[
+                    'status'=>'failed',
+                    'message'=>'You select a sold seat of other get',
+                    'clear_seat'=>true,
+                    'code'=>102 //selected sold seat
+                ];
+                return response()->json($message, 200);
+            }
+            $data=$this->orderFormat($request);
+            $this->changeStatus($seatId,2,$request->movie_plan_id);
+            $order=Order::create($data);
+            $transacteaseData = $this->generateTransacteasePayload($order);
+            $order->signature=$transacteaseData['Signature'];
+            $order->save();
+            DB::commit();
+            return response()->json([
+                'status'=>'success',
+                'transacteaseData'=>$transacteaseData,
+                'url'=>'https://pgw.transactease.com.mm/Payments/Request'
+            ], 200);
+        } catch (Exception $e) {
+            logger($e);
+            DB::rollback();
+            $seatId = array_column($seat, 'seat_id');
+            return response()->json([
+                'status'=>'failed',
+                'code'=>103,
+                'message'=>'An error occor. Please try again.',
+            ], 200);
+        }
+    }
+
+    public function manual_order_api(Request $request){
+        // $request->validate([
+        //     'g-recaptcha-response' => 'required|captcha',
+        // ], [
+        //     'g-recaptcha-response.required' => 'Please fill the recaptcha.'
+        // ]);
+        logger($request->all());
+        DB::beginTransaction();
+        try {
+            $seat=json_decode($request->seats);
+            $seatId = array_column($seat, 'seat_id');
+            $movieSeat=MovieSeat::whereIn('id',$seatId)->lockForUpdate()->get();
+            $haveSeat=$movieSeat->contains('status',2);
+            $samePlan=$movieSeat->contains('movie_plan_id','!=',$request->movie_plan_id);
+            if ($haveSeat || count($seatId)==0 || $samePlan) {
+                DB::rollback();
+                $this->changeStatus($seatId,0,$request->movie_plan_id);
+                $message=[
+                    'status'=>'failed',
+                    'message'=>'You select a sold seat of other get',
+                    'clear_seat'=>true,
+                    'code'=>102 //selected sold seat
+                ];
+                return response()->json($message, 200);
+            }
+            $data=$this->orderFormat($request);
+            if ($request->hasFile('slip')) {
+                logger('test');
+                $imageName=uniqid().$request->file('slip')->getClientOriginalName();
+                $request->file('slip')->storeAs('slip',$imageName);
+                $data['payment_slip']=$imageName;
+            }
+            $this->changeStatus($seatId,2,$request->movie_plan_id);
+            $order=Order::create($data);
+            DB::commit();
+            event(new OrderAlertEvent($order->id));
+            Mail::to($order->user_email)->send(new OrderMail([
+                'title'=>"Order Pending.",
+                'body'=>"Hello $order->user_name. Your order OID - $order->id is pending now.",
+                'status'=>1,
+            ]));
+            return response()->json([
+                'status'=>'success',
+                'code'=>101,
+                'id'=>$order->id,
+            ], 200);
+        } catch (Exception $e) {
+            logger($e);
+            DB::rollback();
+            $seatId = array_column($seat, 'seat_id');
+            $this->changeStatus($seatId,0,$request->movie_plan_id);
+            return response()->json([
+                'status'=>'failed',
+                'code'=>103,
+                'message'=>'An error occor. Please try again.',
+            ], 200);
+        }
+    }
+
+    public function book_api(Request $request){
+        // $request->validate([
+        //     'g-recaptcha-response' => 'required|captcha',
+        // ], [
+        //     'g-recaptcha-response.required' => 'Please fill the recaptcha.'
+        // ]);
+        DB::beginTransaction();
+        try {
+            $seat=json_decode($request->seats);
+            $seatId = array_column($seat, 'seat_id');
+            $movieSeat=MovieSeat::whereIn('id',$seatId)->lockForUpdate()->get();
+            $haveSeat=$movieSeat->contains('status',2);
+            $samePlan=$movieSeat->contains('movie_plan_id','!=',$request->movie_plan_id);
+            if ($haveSeat || count($seatId)==0 || $samePlan) {
+                DB::rollback();
+                $this->changeStatus($seatId,0,$request->movie_plan_id);
+                $message=[
+                    'status'=>'failed',
+                    'message'=>'You select a sold seat of other get',
+                    'clear_seat'=>true,
+                    'code'=>102 //selected sold seat
+                ];
+                return response()->json($message, 200);
+            }
+            $data=$this->orderFormat($request);
+            $data['status']=4;
+            $this->changeStatus($seatId,2,$request->movie_plan_id);
+            $order=Order::create($data);
+            DB::commit();
+            event(new OrderAlertEvent($order->id));
+            Mail::to($order->user_email)->send(new OrderMail([
+                'title'=>"Order Booking.",
+                'body'=>"Hello $order->user_name, your ticket OID - $order->id has been booked. Please pay 45 minutes before the show.",
+                'status'=>1,
+            ]));
+            return response()->json([
+                'status'=>'success',
+                'code'=>101,
+                'id'=>$order->id,
+            ], 200);
+        } catch (Exception $e) {
+            logger($e);
+            DB::rollback();
+            $seatId = array_column($seat, 'seat_id');
+            $this->changeStatus($seatId,0,$request->movie_plan_id);
+            return response()->json([
+                'status'=>'failed',
+                'code'=>103,
+                'message'=>'An error occor. Please try again.',
+            ], 200);
+        }
+    }
+
+    public function getOrder($id){
+        $data=Cache::remember("order_{$id}", now()->addMinutes(10), function () use($id) {
+            return Order::select('orders.*','movies.poster','cinemas.name as cinema_name','halls.name as hall_name',
+                        'promotions.name as promotion_name','promotions.amount','promotions.percentage','movie_plans.online_buy')
+                        ->leftJoin('movie_plans','orders.movie_plan_id','movie_plan_id')
+                        ->leftJoin('movies','movie_plans.movie_id','movies.id')
+                        ->leftJoin('halls','orders.hall_id','halls.id')
+                        ->leftJoin('cinemas','orders.cinema_id','cinemas.id')
+                        ->leftJoin('promotions','orders.promotion_id','promotions.id')
+                        ->where('orders.id',$id)
+                        ->first();
+        });
+        return response()->json($data, 200);
+    }
+
+    public function searchOrder(Request $req){
+        Validator::make($req->all(),[
+            'id'=>'required',
+            'email'=>"required",
+        ])->validate();
+        $order=Order::where('id',$req->id)->where('user_email',$req->email)->first();
+        if (isset($order)) {
+            $data=[
+                'status'=>'success',
+                'id'=>$order->id
+            ];
+        }else{
+            $data=[
+                'status'=>'failed',
+                'message'=>'Your order is not found. Please check again order id and email.',
+            ];
+        }
+        return response()->json($data, 200);
     }
 
     // private function

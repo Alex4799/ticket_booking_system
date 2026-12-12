@@ -8,6 +8,7 @@ use App\Http\Controllers\PromotionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/',[CustomerController::class,'home'])->name('customer#home');
+Route::post('/home/filter',[CustomerController::class,'homeFilter'])->name('customer#homeFilter');
 
 Route::prefix('movie')->group(function () {
     Route::get('/',[CustomerController::class,'movieList'])->name('customer#movieList');
@@ -18,7 +19,6 @@ Route::prefix('movie')->group(function () {
 
 Route::prefix('order/customer')->group(function () {
     Route::get('/check/out',[CustomerOrderController::class,'movie_checkout'])->name('customer#movieCheckout');
-    Route::get('/verify',[CustomerOrderController::class,'vreify'])->name('customer#verify');
     Route::post('/manual',[CustomerOrderController::class,'manual_order'])->name('customer#manualOrder');
     Route::post('/',[CustomerOrderController::class,'order'])->name('customer#order');
     Route::post('/book',[CustomerOrderController::class,'book'])->name('customer#book');

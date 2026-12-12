@@ -254,7 +254,7 @@ class MoviePlanController extends Controller
         });
         $date=request('date')??Carbon::now()->toDateString();
         $moviePlan=Cache::remember("cinema{$id}_movie_plan_$date", $ttl, function () use($id,$date) {
-            return MoviePlan::select('movie_plans.*','movies.poster','halls.name as hall_name')
+            return MoviePlan::select('movie_plans.*','movies.name as movie_name','movies.poster','halls.name as hall_name')
                         ->leftJoin('halls','movie_plans.hall_id','halls.id')
                         ->leftJoin('movies','movie_plans.movie_id','movies.id')
                         ->where('halls.cinema_id',$id)
@@ -273,6 +273,34 @@ class MoviePlanController extends Controller
                         ->pluck('date','date');
         });
         return view('main.customer.time_table.list',compact('moviePlan','cinema','date'));
+    }
+
+    // api
+    public function getIimeTable_api($id){
+        $ttl=Carbon::now()->addMinutes(20);
+        $moviePlan=Cache::remember("cinema{$id}_movie_plan", $ttl, function () use($id) {
+            return MoviePlan::select('movie_plans.*','movies.name as movie_name','movies.poster','halls.name as hall_name')
+                        ->leftJoin('halls','movie_plans.hall_id','halls.id')
+                        ->leftJoin('movies','movie_plans.movie_id','movies.id')
+                        ->where('halls.cinema_id',$id)
+                        ->where('movie_plans.active',1)
+                        ->orderBy('movie_plans.start_time')
+                        ->get();
+        });
+        $date=Cache::remember("cinema{$id}_movie_plan_date", $ttl, function () use($id) {
+            return MoviePlan::select('movie_plans.*')
+                        ->leftJoin('halls','movie_plans.hall_id','halls.id')
+                        ->where('halls.cinema_id',$id)
+                        ->where('movie_plans.active',1)
+                        ->where('date','>=',Carbon::now()->toDateString())
+                        ->orderBy('date')
+                        ->pluck('date','date');
+        });
+        $data=[
+            'moviePlan'=>$moviePlan,
+            'date'=>$date,
+        ];
+        return response()->json($data, 200);
     }
 
     // private function

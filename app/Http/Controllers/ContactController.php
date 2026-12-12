@@ -94,6 +94,37 @@ class ContactController extends Controller
         return response()->json($data, 200);
     }
 
+    public function send_api(Request $req){
+        $this->validation($req);
+        $data=$this->changeFormat($req);
+        Contact::create($data);
+        return response()->json(['status'=>'success'], 200);
+    }
+
+    public function getReview($id){
+        $data=Review::where('cinema_id',$id)->orderBy('created_at','desc')->get();
+        return response()->json($data, 200);
+    }
+
+    public function sendReview_api(Request $req){
+        logger($req);
+        Validator::make($req->all(),[
+            'name'=>'required',
+            'email'=>'required',
+            'message'=>'required',
+            'rating'=>'required',
+        ])->validate();
+        $data=[
+            'name'=>$req->name,
+            'email'=>$req->email,
+            'review'=>$req->message,
+            'rating'=>$req->rating,
+            'cinema_id'=>$req->cinema_id,
+        ];
+        Review::create($data);
+        return response()->json(['status'=>'success'], 200);
+    }
+
     // private function
     private function validation($req){
         Validator::make($req->all(),[

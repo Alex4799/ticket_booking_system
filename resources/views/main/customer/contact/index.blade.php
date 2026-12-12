@@ -26,7 +26,7 @@
                             <div class="cinema-detail-content">
                                 <div id="cinema{{$item->id}}" class="carousel slide" data-bs-ride="carousel">
                                     <div class="carousel-inner">
-                                        @foreach ($item->image as $image_item)active
+                                        @foreach ($item->image as $image_item)
                                             <div class="carousel-item @if ($loop->index==0) active  @endif">
                                                 <img src="{{Storage::url('cinema/'.$image_item)}}" class="d-block w-100" alt="cinema_photo">
                                             </div>

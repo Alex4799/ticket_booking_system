@@ -112,6 +112,7 @@ class PromotionController extends Controller
                 if ($promotion->max_count<=$promotion->used_count) {
                     $data=[
                         'status'=>'failed',
+                        'message'=>'This promotion is reached max count.'
                     ];
                     return response()->json($data, 200);
                 }
@@ -123,6 +124,7 @@ class PromotionController extends Controller
         }else{
             $data=[
                 'status'=>'failed',
+                'message'=>'There is no promotion for this promo code. Please try another.'
             ];
         }
         return response()->json($data, 200);
@@ -148,6 +150,26 @@ class PromotionController extends Controller
                             ->first();
         });
         return view('main.customer.promotion.view',compact('promotion'));
+    }
+
+    public function getPromotion_api(){
+        $data=Cache::remember('promotion_active', now()->addMinutes(10), function () {
+            return Promotion::where('active',1)->get();
+        });
+        return response()->json($data, 200);
+    }
+
+    public function getPromotionItem_api($id){
+        $data=Cache::remember("promotion{$id}",now()->addMinutes(30), function () use($id) {
+            return Promotion::select('promotions.*','cinemas.name as cinema_name','halls.name as hall_name',
+                            'movies.name as movie_name')
+                            ->leftJoin('cinemas','promotions.cinema_id','cinemas.id')
+                            ->leftJoin('halls','promotions.hall_id','halls.id')
+                            ->leftJoin('movies','promotions.movie_id','movies.id')
+                            ->where('promotions.id',$id)
+                            ->first();
+        });
+        return response()->json($data, 200);
     }
 
     // private function
