@@ -28,6 +28,14 @@
     <meta name="theme-color" content="#000000">
     <link rel="apple-touch-icon" href="{{ asset('images/icon-192x192.png') }}">
 
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+
+    <script>
+        window.VAPID_PUBLIC_KEY = @json(
+            config('webpush.vapid.public_key')
+        );
+    </script>
+
     <script>
         (function() {
           const doc = document.documentElement;
@@ -180,4 +188,5 @@
     </script>
     @yield('script')
     <script src="{{asset('customer/js/script.js')}}?v={{ filemtime(public_path('customer/js/script.js')) }}"></script>
+    <script src="{{ asset('customer/js/push-notification.js') }}"></script>
 </html>

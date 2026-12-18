@@ -278,7 +278,72 @@
                 </div>
             </div>
         </div>
-        <!-- movie details end  -->
+
+        <div class="modal fade" id="notification"
+            data-bs-backdrop="static" data-bs-keyboard="false"
+            tabindex="-1" aria-hidden="true">
+
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 bg-transparent">
+                    <div class="d-flex justify-content-end mb-2">
+                        <button type="button" class="btn text-white"
+                            data-bs-dismiss="modal">
+                            <i class="fa-solid fa-xmark fa-lg"></i>
+                        </button>
+                    </div>
+
+                    <div class="notification-card text-center">
+
+                        <div class="notification-icon">
+                            <i class="fa-solid fa-bell"></i>
+                        </div>
+
+                        <h3 class="mt-4">Never Miss a Movie Update!</h3>
+
+                        <p class="notification-description">
+                            Stay updated with the latest movie releases,
+                            booking confirmations, and exclusive cinema offers.
+                        </p>
+
+                        <div class="notification-features text-start">
+                            <div>
+                                <i class="fa-solid fa-film"></i>
+                                <span>New movie announcements</span>
+                            </div>
+                            <div>
+                                <i class="fa-solid fa-gift"></i>
+                                <span>Special offers & promotions</span>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-notification w-100 mt-4"
+                            id="enableNotification">
+                            <i class="fa-solid fa-bell me-2"></i>
+                            Allow Notifications
+                        </button>
+
+                        <div class="form-check mt-3 text-start">
+                            <input class="form-check-input" type="checkbox"
+                                id="dontShowAgain">
+
+                            <label class="form-check-label text-secondary small"
+                                for="dontShowAgain">
+                                Don't show this again
+                            </label>
+                        </div>
+
+                        <button type="button"
+                            class="btn btn-later mt-2"
+                            data-bs-dismiss="modal">
+                            Maybe later
+                        </button>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+
+<!-- movie details end  -->
 @endsection
 @section('script')
     <script>
@@ -324,4 +389,110 @@
         });
         //..................... popular movies scroller animation end ..........................
     </script>
+    <script>
+        $(document).ready(function() {
+
+            if (localStorage.getItem('dontShowNotification') !== 'true') {
+                setTimeout(function() {
+                    $('#notification').modal('show');
+                }, 2000);
+            }
+
+            // Don't show again
+            $('#dontShowAgain').on('change', function() {
+                if ($(this).is(':checked')) {
+                    localStorage.setItem('dontShowNotification', 'true');
+                } else {
+                    localStorage.removeItem('dontShowNotification');
+                }
+            });
+
+            // Allow notifications
+            $('#enableNotification').on('click', function() {
+
+                OneSignal.User.PushSubscription.optIn();
+
+                localStorage.setItem('dontShowNotification', 'true');
+
+                $('#notification').modal('hide');
+            });
+        });
+    </script>
+@endsection
+@section('style')
+<style>
+    .notification-card {
+        background: #111827;
+        color: #fff;
+        border-radius: 20px;
+        padding: 35px 25px;
+        box-shadow: 0 15px 50px rgba(0, 0, 0, .3);
+    }
+
+    .notification-icon {
+        width: 100px;
+        height: 100px;
+        margin: auto;
+        border-radius: 50%;
+        background: #263d65;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #60a5fa;
+        font-size: 42px;
+    }
+
+    .notification-card h3 {
+        font-weight: 700;
+        font-size: 25px;
+    }
+
+    .notification-description {
+        color: #cbd5e1;
+        font-size: 14px;
+        line-height: 1.7;
+        margin-top: 12px;
+    }
+
+    .notification-features {
+        background: #1f2937;
+        padding: 18px;
+        border-radius: 12px;
+    }
+
+    .notification-features div {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 10px 0;
+        font-size: 14px;
+    }
+
+    .notification-features i {
+        color: #60a5fa;
+        width: 20px;
+    }
+
+    .btn-notification {
+        background: #2563eb;
+        color: white;
+        padding: 13px;
+        font-weight: 600;
+        border-radius: 10px;
+    }
+
+    .btn-notification:hover {
+        background: #1d4ed8;
+        color: white;
+    }
+
+    .btn-later {
+        color: #9ca3af;
+        font-size: 13px;
+    }
+
+    .btn-later:hover {
+        color: white;
+    }
+</style>
 @endsection

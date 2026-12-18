@@ -9,6 +9,7 @@ use App\Http\Controllers\HallController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MovieController;
 use App\Http\Controllers\MoviePlanController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
@@ -302,5 +303,8 @@ Route::prefix('admin')->middleware(['auth','login_fail_check'])->group(function 
         Route::get('view/{id}',[ContactController::class,'view_admin'])->name('admin#customerReportView');
         Route::post('reply',[ContactController::class,'reply_admin'])->name('admin#customerReportReply');
     });
+
+    Route::get('notification',[NotificationController::class,'notificationPage'])->name('admin#notificationPage');
+    Route::post('notification',[NotificationController::class,'sendNotification'])->name('admin#sendNotification');
 
 });

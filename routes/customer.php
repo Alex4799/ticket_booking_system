@@ -4,6 +4,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerOrderController;
 use App\Http\Controllers\MoviePlanController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PromotionController;
 use Illuminate\Support\Facades\Route;
 
@@ -54,3 +55,5 @@ Route::prefix('contact')->group(function () {
     Route::get('cinema/{id}',[ContactController::class,'cinemaView'])->name('customer#cinemaView');
     Route::post('review/send',[ContactController::class,'reviewSend_customer'])->name('customer#reviewSend');
 });
+
+Route::post('push-subscription',[NotificationController::class,'pushSubscription']);
